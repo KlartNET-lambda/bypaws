@@ -10,10 +10,10 @@ import (
 )
 
 const E621_ADDR = "https://e621.net/"
-const CDN_HOST = "https://static1.e621.net/"
+const CDN_ADDR = "https://static1.e621.net/"
 
 var originURL, _ = url.Parse(E621_ADDR)
-var staticURL, _ = url.Parse(CDN_HOST)
+var staticURL, _ = url.Parse(CDN_ADDR)
 var transport = &http.Transport{
 	MaxIdleConns: 5,
 	MaxIdleConnsPerHost: 5,

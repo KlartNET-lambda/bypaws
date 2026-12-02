@@ -1,25 +1,35 @@
 package main
 
 import (
+	"bytes"
 	"io"
 	"net/http"
 	"strings"
 )
 
-func rewriter(res *http.Response) error {
-	body, err := io.ReadAll(io.LimitReader(res.Body, 10<<20))
+var (
+	headTag = []byte("<head>")
+	injectedHead = []byte(`<head><script>navigator.serviceWorker.register("/sw.js")</script>`)
+)
+
+// 서비스 워커 스크립트 주입
+func htmlRewriter(res *http.Response) error {
+	if !strings.Contains(res.Header.Get("Content-Type"), "text/html") {
+		return nil
+	}
+
+	body, err := io.ReadAll(io.LimitReader(res.Body, 2<<20))
 	res.Body.Close()
 	if err != nil {
 		return err
 	}
 
-	out := string(body)
-	out = strings.Replace(out, "<head>", `<head><script>navigator.serviceWorker.register("/sw.js")</script>`, 1)
+	out := bytes.Replace(body, headTag, injectedHead, 1)
 
 	res.Header.Del("Content-Security-Policy")
 	res.Header.Del("Content-Length")
 	res.ContentLength = -1
-	res.Body = io.NopCloser(strings.NewReader(out))
+	res.Body = io.NopCloser(bytes.NewReader(out))
 
 	return nil
 }

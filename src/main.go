@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"log"
 	"net/http"
 	"net/http/httputil"
@@ -15,39 +16,53 @@ const CDN_ADDR = "https://static1.e621.net/"
 var originURL, _ = url.Parse(E621_ADDR)
 var staticURL, _ = url.Parse(CDN_ADDR)
 var transport = &http.Transport{
-	MaxIdleConns: 5,
-	MaxIdleConnsPerHost: 5,
+	MaxIdleConns: 4,
+	MaxIdleConnsPerHost: 2,
 	IdleConnTimeout: 5 * time.Second,
 }
+var pool = &bytePool{}
 
 func main() {
-	proxyer := httputil.NewSingleHostReverseProxy(originURL)
-	proxyer.Transport = transport
-	proxyer.ModifyResponse = rewriter
+	proxy := &httputil.ReverseProxy{
+		Transport: transport,
+		BufferPool: pool,
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.SetURL(originURL)
+			pr.Out.Host = originURL.Host
+			
+			pr.Out.Header.Set("Origin", originURL.Scheme+"://"+originURL.Host)
 
-	staticProxyer := httputil.NewSingleHostReverseProxy(staticURL)
-	staticProxyer.Transport = transport
-
-	http.HandleFunc("/cdn/", func(writer http.ResponseWriter, req *http.Request) {
-		after := strings.TrimPrefix(req.URL.Path, "/cdn")
-
-		req.Host = staticURL.Host
-		req.URL.Path = after
-		staticProxyer.ServeHTTP(writer, req)
-	})
+			if strings.Contains(pr.In.Header.Get("Accept"), "text/html") {
+				pr.Out.Header.Del("Accept-Encoding")
+			}
+		},
+		ModifyResponse: htmlRewriter,
+	}
 	http.HandleFunc("/", func(writer http.ResponseWriter, req *http.Request) {
 		if req.URL.Path == "/sw.js" {
 			writer.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			writer.Header().Set("Cache-Control", "no-cache")
-			writer.Write([]byte(serviceWorkerJS))
+			io.WriteString(writer, serviceWorkerJS)
 
 			return
 		}
-		
-		req.Header.Del("Accept-Encoding")
-		req.Header.Set("Origin", originURL.Scheme+"://"+originURL.Host)
-		req.Host = originURL.Host
-		proxyer.ServeHTTP(writer, req)
+
+		proxy.ServeHTTP(writer, req)
+	})
+
+	cdnProxy := &httputil.ReverseProxy{
+		Transport: transport,
+		BufferPool: pool,
+		FlushInterval: -1,
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.SetURL(staticURL)
+			pr.Out.Host = staticURL.Host
+
+			pr.Out.URL.Path = strings.TrimPrefix(pr.In.URL.Path, "/cdn")
+		},
+	}
+	http.HandleFunc("/cdn/", func(writer http.ResponseWriter, req *http.Request) {
+		cdnProxy.ServeHTTP(writer, req)
 	})
 
 	log.Printf("Server running on http://localhost:8080")

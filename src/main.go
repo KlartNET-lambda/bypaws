@@ -38,18 +38,6 @@ func main() {
 		},
 		ModifyResponse: htmlRewriter,
 	}
-	http.HandleFunc("/", func(writer http.ResponseWriter, req *http.Request) {
-		if req.URL.Path == "/sw.js" {
-			writer.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			writer.Header().Set("Cache-Control", "no-cache")
-			io.WriteString(writer, serviceWorkerJS)
-
-			return
-		}
-
-		proxy.ServeHTTP(writer, req)
-	})
-
 	cdnProxy := &httputil.ReverseProxy{
 		Transport: transport,
 		BufferPool: pool,
@@ -61,6 +49,18 @@ func main() {
 			pr.Out.URL.Path = strings.TrimPrefix(pr.In.URL.Path, "/cdn")
 		},
 	}
+
+	http.HandleFunc("/", func(writer http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/sw.js" {
+			writer.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			writer.Header().Set("Cache-Control", "no-cache")
+			io.WriteString(writer, serviceWorkerJS)
+
+			return
+		}
+
+		proxy.ServeHTTP(writer, req)
+	})
 	http.HandleFunc("/cdn/", func(writer http.ResponseWriter, req *http.Request) {
 		cdnProxy.ServeHTTP(writer, req)
 	})

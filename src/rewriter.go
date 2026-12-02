@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -27,8 +28,9 @@ func htmlRewriter(res *http.Response) error {
 	out := bytes.Replace(body, headTag, injectedHead, 1)
 
 	res.Header.Del("Content-Security-Policy")
-	res.Header.Del("Content-Length")
-	res.ContentLength = -1
+	res.Header.Set("Content-Length", strconv.Itoa(len(out)))
+	res.ContentLength = int64(len(out))
+	
 	res.Body = io.NopCloser(bytes.NewReader(out))
 
 	return nil
